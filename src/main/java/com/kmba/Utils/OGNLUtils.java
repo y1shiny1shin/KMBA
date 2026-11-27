@@ -12,6 +12,8 @@ public class OGNLUtils {
     private static Logger logger = LoggerFactory.getLogger(Util.class.getName());
     private static String getArthasClassLoaderHash = "classloader -l | grep com.taobao.arthas.agent.ArthasClassloader";
     private static String closeOGNLStrictMode = "ognl -c %s '#field = @com.taobao.arthas.core.util.reflect.FieldUtils@getDeclaredField(Class.forName(\"ognl.OgnlRuntime\"),\"_useStricterInvocation\",true), #modifiers = @com.taobao.arthas.core.util.reflect.FieldUtils@getDeclaredField(#field.getClass(),\"modifiers\",true),#modifiers.setInt(#field, #field.getModifiers() & ~@java.lang.reflect.Modifier@FINAL),#field.set(null,false)'";
+    // JDK17+：Field.modifiers 被反射过滤（JDK-8210496），改用 UnsafeUtils 写 _useStricterInvocation
+    private static String closeOGNLStrictModeJdk17 = "ognl -c %s '#field = @com.taobao.arthas.core.util.reflect.FieldUtils@getDeclaredField(Class.forName(\"ognl.OgnlRuntime\"),\"_useStricterInvocation\",true),#unsafe = @com.taobao.arthas.common.UnsafeUtils@UNSAFE, #staticFieldBaseMethod = new com.taobao.arthas.core.advisor.ArthasMethod(#unsafe.getClass(),\"staticFieldBase\",\"(Ljava/lang/reflect/Field;)Ljava/lang/Object;\"),#staticFieldOffsetMethod = new com.taobao.arthas.core.advisor.ArthasMethod(#unsafe.getClass(),\"staticFieldOffset\",\"(Ljava/lang/reflect/Field;)Ljava/lang/Object;\"),#putBooleanMethod = new com.taobao.arthas.core.advisor.ArthasMethod(#unsafe.getClass(),\"putBoolean\",\"(Ljava/lang/Object;JZ)V\"),#staticFieldBase = #staticFieldBaseMethod.invoke(#unsafe,#field),#staticFieldOffset = #staticFieldOffsetMethod.invoke(#unsafe,#field),#putBooleanMethod.invoke(#unsafe, #staticFieldBase, #staticFieldOffset, false)'";
     private static String closeStrict = "options strict false";
 
     public static boolean setStrictModeClose() {
@@ -36,7 +38,9 @@ public class OGNLUtils {
             if (arthasHash==null) {
                 return false;
             } else {
-                String cmd = String.format(closeOGNLStrictMode, arthasHash);
+                // 先判断后分派：JDK17+ 走 Unsafe 表达式，低版本仍清 Field.modifiers
+                String closeExpr = Dict.JDK_VERSION >= 17 ? closeOGNLStrictModeJdk17 : closeOGNLStrictMode;
+                String cmd = String.format(closeExpr, arthasHash);
                 logger.info("setStrictModeClose: {}" ,wrapper.runCmd(cmd));
                 logger.info("closeStrict: {}" ,wrapper.runCmd(closeStrict));
 

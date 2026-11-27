@@ -41,8 +41,9 @@ public class SpringFluxWebFilter {
      * 但是getInterfaces方法返回的是class[]，还需要遍历比较麻烦，干脆直接new了，正好都是一个classLoader，可以new
      * 大致逻辑和Executor差不多，都是需要替换
      * unload 需要指定 classLoader，通过 Util.getClassLoader() 获取后再指定
+     * JDK17 起反射拿不到 Field.modifiers（JDK-8210496），但实例 final 字段 setAccessible 后可直接 set，不用清 FINAL
      */
-    private String unloadSFWFbyVmtool = "vmtool -l -1 --action getInstances --className org.springframework.web.server.handler.FilteringWebHandler -c %s --express '#handler=instances[%s],#chain=#handler.chain,#oldFilters=#chain.getFilters(),#newFilters=new java.util.ArrayList(),#oldFilters.{(#this.class.getName()!=\"%s\")?(#tmp=#this,#newFilters.add(#tmp)):(null)},#newChain=new org.springframework.web.server.handler.DefaultWebFilterChain(#chain.getHandler(),#newFilters),#f=#handler.getClass().getDeclaredField(\"chain\"),#f.setAccessible(true),#mod=#f.getClass.getDeclaredField(\"modifiers\"),#mod.setAccessible(true),#mod.setInt(#f,#f.getModifiers()&~@java.lang.reflect.Modifier@FINAL),#f.set(#handler,#newChain),#mod.setInt(#f,#f.getModifiers()&@java.lang.reflect.Modifier@FINAL)'";
+    private String unloadSFWFbyVmtool = "vmtool -l -1 --action getInstances --className org.springframework.web.server.handler.FilteringWebHandler -c %s --express '#handler=instances[%s],#chain=#handler.chain,#oldFilters=#chain.getFilters(),#newFilters=new java.util.ArrayList(),#oldFilters.{(#this.class.getName()!=\"%s\")?(#tmp=#this,#newFilters.add(#tmp)):(null)},#newChain=new org.springframework.web.server.handler.DefaultWebFilterChain(#chain.getHandler(),#newFilters),#f=#handler.getClass().getDeclaredField(\"chain\"),#f.setAccessible(true),#f.set(#handler,#newChain)'";
 
     @RequestMapping("/list")
     public JSONArray list() {

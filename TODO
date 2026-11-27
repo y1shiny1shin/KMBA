@@ -15,7 +15,7 @@
 
 未做：Jetty12适配
 已做：兼容全版本 SpringMVC ControllerHandler查杀
-未做：JDK17 WebFilter卸载
+已做：兼容JDK17+ WebFilter卸载（是因为高版本jdk的final属性修改有点问题，现已解决）
 未做：Spring WebFlux HandlerFunction / Boot4 HandlerMethod / Interceptor
 未做：Spring Boot4 WebFlux适配
 未做：RawWebSocket查杀
