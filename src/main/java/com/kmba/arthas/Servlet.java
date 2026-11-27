@@ -33,10 +33,17 @@ import static com.kmba.Utils.Dict.getTomcatSiteCnt;
 public class Servlet {
 //    String listServletByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express 'instances[].servletMappings";
     /**
-     * list处，增加了null值的处理，结合前两版的优点
+     * list：用公开的 findServletMappings()（6~11 都有，返回 URL pattern），
+     * 再通过 findChildren()/Wrapper.findMappings() 反查对应的 servlet class。
      */
-    String listServletByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express '#context=instances[%s],#maps=#context.servletMappings,#maps.entrySet().{(#value=#this.value,#key=#this.key,#tmpValue=#context.findChild(#value).getServlet(),((#tmpValue==null)?(#outValue=#maps.get(#key)):(#outValue=#tmpValue.class.getName()))),#key+\":\"+#outValue}'";
-    String unloadServletByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express 'instances[%s].removeServletMapping(\"%s\")'";
+    String listServletByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express '#ctx=instances[%s],#ctx.findServletMappings().{#p=#this,#ws=#ctx.findChildren().{? #this.findMappings().{? #this.equals(#p)}.size>0},(#ws.size==0)?(null):(#p+\":\"+((#ws[0].getServlet()!=null)?#ws[0].getServlet().getClass().getName():#ws[0].getName()))}'";
+    /**
+     * unload：removeServletMapping() 6~11 都有，但 6/7 只更新 StandardContext.mapper（不是路由 Mapper），
+     * 8.0+ 走 removeServletMapping 事件链由 MapperListener 精确删路由表。
+     * 版本判断：StandardService.getMapper() 是否存在（8.0+）+ Mapper.removeWrapper 参数个数（3=6/7，4=8.0+）。
+     * 6/7 额外用 Connector.getMapper() 的 3 参 removeWrapper 清路由表。
+     */
+    String unloadServletByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express '#ctx=instances[%s],#u=\"%s\",#svc=#ctx.parent.parent.service,#hasSvcMapper=#svc.getClass().getMethods().{? #this.getName().equals(\"getMapper\")}.size>0,#m=(#hasSvcMapper)?(#svc.getMapper()):(#svc.findConnectors().{? #this.getProtocol().contains(\"HTTP\")}[0].getMapper()),#has4=#m.getClass().getMethods().{? #this.getName().equals(\"removeWrapper\") and #this.getParameterTypes().length==4}.size>0,#ctx.removeServletMapping(#u),#has4?(\"done\"):(#m.removeWrapper(#ctx.parent.name,#ctx.path,#u),\"done\")'";
     Logger logger = LoggerFactory.getLogger(this.getClass().getName());
     @RequestMapping("/list")
     public JSONArray list(){

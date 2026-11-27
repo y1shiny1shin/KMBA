@@ -32,9 +32,9 @@ public class Listener {
     // 注意: 表达式末值必须是纯字符串标记（done/empty/unExist）——
     // 若以嵌套列表结尾，vmtool 渲染出的 "isEmpty=false" 字样会被误当标记解析
     // （Round3 发现: 卸载实际生效却误报 "Listener is empty"）
-    private String unloadListenerByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express '#list=instances[%s].applicationEventListenersList,#x=\"-1\",(!#list.isEmpty)?(#list.{(#this.getClass.getName.equals(\"%s\"))?(#x=#this):(\"null\")},{(#x==\"-1\")?(\"null\"):(#list.remove(#x))},(#x==\"-1\")?(\"unExist\"):(\"done\")):(\"isEmpty\")'";
+    private String unloadListenerByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express '#ctx=instances[%s],#u=\"%s\",#old=#ctx.getApplicationEventListeners(),#keep=#old.{? !#this.getClass().getName().equals(#u)},#arr=@java.lang.reflect.Array@newInstance(@java.lang.Object@class,0),#ctx.setApplicationEventListeners(#keep.toArray(#arr)),#after=#ctx.getApplicationEventListeners(),#left=#after.{? #this.getClass().getName().equals(#u)}.size,(#left==0)?(\"done\"):(\"left=\"+#left)'";
     private String listListenerBySc = "sc javax.servlet.ServletRequestListener";
-    private String listListenerByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express 'instances[%s].applicationEventListenersList'";
+    private String listListenerByVmtool = "vmtool -l -1 --action getInstances --className org.apache.catalina.core.StandardContext --express 'instances[%s].getApplicationEventListeners()'";
     @RequestMapping("/list")
     public JSONArray list() {
         JSONArray jsonArray = new JSONArray();
@@ -51,9 +51,9 @@ public class Listener {
                 result = wrapper.runCmd(listListenerByVmtool0);
 
                 /**
-                 * 正则匹配 CopyOnWriteArrayList 中的恶意Listener
+                 * 正则匹配 getApplicationEventListeners() 数组中的恶意Listener
                  * 用sc查找出来的是属于其中的类，不够直观，
-                 * 只需要给Listener的触发点给弄掉+卸载掉已存在于CopyOnWriteArrayList中的Listener，
+                 * 只需要给Listener的触发点给弄掉+卸载掉已存在于数组中的Listener，
                  * 内存马就会丧失活性，即使恶意类还存在于内存中
                  */
                 if (!(result.isEmpty() || result == null)) {
