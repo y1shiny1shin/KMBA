@@ -61,6 +61,21 @@ public class SpringMvcController {
     // 复查：getHandlerMap() 是 AbstractUrlHandlerMapping 公开 API，返回活 map
     private String checkSMCByVmtool = "vmtool -l -1 --action getInstances --className org.springframework.boot.web.servlet.context.AnnotationConfigServletWebServerApplicationContext -c %s --express '#map=instances[%s].getBean(@org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping@class).getHandlerMap(),\"left=\"+#map.containsKey(\"%s\")'";
 
+    // ==================== URL HandlerMapping（SimpleUrl / BeanName） ====================
+    // MemShellParty ControllerHandler 落点由注入器 ClassLoader 决定：BeanName 可见时优先 BeanName，CNFE 才回退 SimpleUrl（2.8/3.1 源码一致）。
+    // getHandlerMap() 只读，删除用祖先类 AbstractUrlHandlerMapping 的私有 handlerMap 字段（BeanName 的父类不是它）。
+    private static final String[] URL_MAPPING_CLASSES = {
+            "org.springframework.web.servlet.handler.SimpleUrlHandlerMapping",
+            "org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping"
+    };
+    private String listSMCByUrlMappingVmtool = "vmtool -l -1 --action getInstances --className %s --express '#m=instances[%s].getHandlerMap(),#m.entrySet().{(#k=#this.key,#v=#this.value,(#k+\":\"+((#v!=null)?((#v.getClass().getName().equals(\"java.lang.String\"))?#v:#v.getClass().getName()):\"null\")))}'";
+    // 删除父类私有 handlerMap 字段：不能直接 getSuperclass()——SimpleUrl 的父类就是
+    // AbstractUrlHandlerMapping，但 BeanName 的父类是 AbstractDetectingUrlHandlerMapping，
+    // handlerMap 在更上一层的 AbstractUrlHandlerMapping（实测 BeanName 用 getSuperclass()
+    // 会 NoSuchFieldException: handlerMap）。按类名从实例的 ClassLoader 取祖先类再反射。
+    private String unloadSMCByUrlMappingVmtool = "vmtool -l -1 --action getInstances --className %s --express '#h=instances[%s],#c=#h.getClass().getClassLoader().loadClass(\"org.springframework.web.servlet.handler.AbstractUrlHandlerMapping\"),#f=#c.getDeclaredField(\"handlerMap\"),#f.setAccessible(true),#m=#f.get(#h),#m.remove(\"%s\"),\"done\"'";
+    private String checkSMCByUrlMappingVmtool = "vmtool -l -1 --action getInstances --className %s --express '#h=instances[%s],#m=#h.getHandlerMap(),\"left=\"+#m.containsKey(\"%s\")'";
+
     // ==================== 版本探测 ====================
     private static final String RMM_CLASS = "org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping";
     private String getBootVersionByVmtool = "vmtool -l -1 --action getInstances --className org.springframework.boot.SpringApplication -c %s --express '@org.springframework.boot.SpringApplication@class.getPackage().getImplementationVersion()'";
@@ -149,6 +164,30 @@ public class SpringMvcController {
                     String className = matcher.group(2);
                     jsonObject.put(url ,className);
                     if (!jsonArray.contains(jsonObject)){
+                        jsonArray.add(jsonObject);
+                    }
+                }
+            }
+
+            // URL HandlerMapping：SimpleUrl / BeanName，独立于 Boot 版本和 RequestMapping 分支
+            for (String urlMappingClass : URL_MAPPING_CLASSES) {
+                int urlMappingCnt = urlMappingClass.contains("SimpleUrl") ? Util.getSimpleUrlCnt() : Util.getBeanNameCnt();
+                List<String> urlMappingResult = new ArrayList<>();
+                for (int i = 0; i < urlMappingCnt; i++) {
+                    String cmd = String.format(listSMCByUrlMappingVmtool, urlMappingClass, i);
+                    List<String> result0 = wrapper.runCmd(cmd);
+                    if (result0 != null) {
+                        for (String s : result0)
+                            if (!(s == null || s.isEmpty()))
+                                urlMappingResult.add(s);
+                    }
+                }
+                String urlMappingAll = String.join("", urlMappingResult);
+                Matcher urlMappingMatcher = Pattern.compile("@String\\[(.*?):(.*?)\\]").matcher(urlMappingAll);
+                while (urlMappingMatcher.find()) {
+                    JSONObject jsonObject = new JSONObject();
+                    jsonObject.put(urlMappingMatcher.group(1), urlMappingMatcher.group(2));
+                    if (!jsonArray.contains(jsonObject)) {
                         jsonArray.add(jsonObject);
                     }
                 }
@@ -270,6 +309,47 @@ public class SpringMvcController {
                         removedCnt++;
                     } else {
                         logger.error("/SpringMvcController/unload: {} 卸载后复查仍存在" ,urlPath);
+                        failCnt++;
+                    }
+                }
+            }
+
+            // URL HandlerMapping：SimpleUrl / BeanName，独立于 Boot 版本和 RequestMapping 分支
+            for (String urlMappingClass : URL_MAPPING_CLASSES) {
+                int urlMappingCnt = urlMappingClass.contains("SimpleUrl") ? Util.getSimpleUrlCnt() : Util.getBeanNameCnt();
+                for (int i = 0; i < urlMappingCnt; i++) {
+                    List<String> before = wrapper.runCmd(String.format(checkSMCByUrlMappingVmtool, urlMappingClass, i, urlPath));
+                    String beforeStr = String.join("", before);
+                    if (beforeStr.contains("Failed to execute ognl")) {
+                        // 该映射在当前上下文可能不存在，跳过；不把可选映射缺失当失败
+                        continue;
+                    }
+                    if (beforeStr.contains("left=false")) {
+                        continue;
+                    }
+                    boolean removed = false;
+                    for (int attempt = 0; attempt < 10; attempt++) {
+                        List<String> result = wrapper.runCmd(String.format(unloadSMCByUrlMappingVmtool, urlMappingClass, i, urlPath));
+                        String resultStr = String.join("", result);
+                        logger.info("/SpringMvcController/unload: {}", resultStr);
+                        if (resultStr.contains("Failed to execute ognl")) {
+                            logger.error(resultStr);
+                            break;
+                        }
+                        List<String> after = wrapper.runCmd(String.format(checkSMCByUrlMappingVmtool, urlMappingClass, i, urlPath));
+                        String afterStr = String.join("", after);
+                        if (afterStr.contains("Failed to execute ognl")) {
+                            logger.error(afterStr);
+                            break;
+                        }
+                        if (afterStr.contains("left=false")) {
+                            removedCnt++;
+                            removed = true;
+                            break;
+                        }
+                    }
+                    if (!removed) {
+                        logger.error("/SpringMvcController/unload: {} {} 卸载后复查仍存在", urlPath, urlMappingClass);
                         failCnt++;
                     }
                 }

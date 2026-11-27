@@ -24,6 +24,8 @@ public class Util {
     public static String getNettyServerCntExpress = "vmtool -l -1 --action getInstances --className 'org.springframework.boot.web.embedded.netty.NettyWebServer$1' --express 'instances.length'";
     public static String getHttpServerConfigCntExpress = "vmtool -l -1 --action getInstances --className reactor.netty.http.server.HttpServerConfig --express 'instances.length'";
     public static String getRMMCntExpress = "vmtool -l -1 --action getInstances --className org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping --express 'instances.length'";
+    public static String getSimpleUrlHandlerMappingCntExpress = "vmtool -l -1 --action getInstances --className org.springframework.web.servlet.handler.SimpleUrlHandlerMapping --express 'instances.length'";
+    public static String getBeanNameUrlHandlerMappingCntExpress = "vmtool -l -1 --action getInstances --className org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping --express 'instances.length'";
     public static String getWeblogicCntExpress = "vmtool -l -1 --action getInstances --className weblogic.servlet.internal.WebAppServletContext --express 'instances.length'";
     public static String getJettyCntExpress = "vmtool -l -1 --action getInstances --className org.eclipse.jetty.servlet.ServletHandler --express 'instances.length'";
     public static String getUpgradeCntExpress = "vmtool -l -1 --action getInstances --className org.apache.coyote.http11.AbstractHttp11Protocol --express 'instances.length'";
@@ -95,6 +97,14 @@ public class Util {
 
     public static int getRMMCnt() {
         return executeCountCommand(getRMMCntExpress ,"RMMCnt");
+    }
+
+    public static int getSimpleUrlCnt() {
+        return executeCountCommand(getSimpleUrlHandlerMappingCntExpress ,"SimpleUrlCnt");
+    }
+
+    public static int getBeanNameCnt() {
+        return executeCountCommand(getBeanNameUrlHandlerMappingCntExpress ,"BeanNameCnt");
     }
 
     public static int getWeblogicCnt() {

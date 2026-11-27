@@ -12,3 +12,13 @@
 已做：支持Jetty内存马（未知Jetty5适配性）
 已做：添加TongWeb支持（还好是国产）
 已做：优化Agent内存马查杀（现已支持redefine类与transformer类的查杀）
+
+未做：Jetty12适配
+已做：兼容全版本 SpringMVC ControllerHandler查杀
+未做：JDK17 WebFilter卸载
+未做：Spring WebFlux HandlerFunction / Boot4 HandlerMethod / Interceptor
+未做：Spring Boot4 WebFlux适配
+未做：RawWebSocket查杀
+未做：卸载假成功统一处理
+未做：WebLogic 12.2.1.4/14.1.2/15.1实测
+已做：兼容Tomcat6
